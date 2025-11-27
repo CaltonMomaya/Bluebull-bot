@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlueBull Trading Bot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f172a; 
+            color: #f1f5f9;
+            line-height: 1.6;
+        }
+        #app { padding: 20px; max-width: 1200px; margin: 0 auto; }
+        
+        header { 
+            background: #1e293b; 
+            padding: 1rem 2rem; 
+            border-radius: 10px;
+            margin-bottom: 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        h1 { 
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 2rem;
+        }
+        
+        .status { 
+            background: #059669; 
+            padding: 0.5rem 1rem; 
+            border-radius: 20px;
+            font-weight: bold;
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 2rem;
+        }
+        
+        .card {
+            background: #1e293b;
+            padding: 1.5rem;
+            border-radius: 10px;
+            border: 1px solid #334155;
+        }
+        
+        .market-data { grid-column: 1 / -1; }
+        
+        .price-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #334155;
+        }
+        
+        .price-up { color: #10b981; }
+        .price-down { color: #ef4444; }
+        
+        .signal {
+            background: #334155;
+            padding: 1rem;
+            margin: 0.5rem 0;
+            border-radius: 5px;
+            border-left: 4px solid #3b82f6;
+        }
+        
+        .signal.bullish { border-left-color: #10b981; }
+        .signal.bearish { border-left-color: #ef4444; }
+        
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        
+        button:hover { background: #2563eb; }
+        button:disabled { background: #64748b; cursor: not-allowed; }
+        
+        .manual-trade {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 1rem;
+        }
+        
+        input, select {
+            padding: 0.5rem;
+            border: 1px solid #475569;
+            border-radius: 5px;
+            background: #334155;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <header>
+            <h1>BlueBull Trading Bot 🚀</h1>
+            <div class="status" id="connection-status">CONNECTING...</div>
+        </header>
+        
+        <div class="dashboard">
+            <div class="card market-data">
+                <h2>📊 Market Data</h2>
+                <div id="market-prices"></div>
+            </div>
+            
+            <div class="card">
+                <h2>💰 Account</h2>
+                <div>Balance: $<span id="balance">10000</span></div>
+                <div>Equity: $<span id="equity">10000</span></div>
+                <div>Positions: <span id="position-count">0</span></div>
+            </div>
+            
+            <div class="card">
+                <h2>🎯 Trading Signals</h2>
+                <div id="signals"></div>
+            </div>
+            
+            <div class="card">
+                <h2>⚡ Manual Trade</h2>
+                <div class="manual-trade">
+                    <select id="trade-symbol">
+                        <option value="BTC/USDT">BTC/USDT</option>
+                        <option value="ETH/USDT">ETH/USDT</option>
+                        <option value="AAPL">AAPL</option>
+                        <option value="SPY">SPY</option>
+                    </select>
+                    <select id="trade-direction">
+                        <option value="bullish">BUY</option>
+                        <option value="bearish">SELL</option>
+                    </select>
+                    <input type="number" id="trade-price" placeholder="Price" step="0.01">
+                    <input type="number" id="trade-sl" placeholder="Stop Loss" step="0.01">
+                    <input type="number" id="trade-tp" placeholder="Take Profit" step="0.01">
+                    <button onclick="placeManualTrade()">Execute Trade</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>📈 Positions</h2>
+            <div id="positions"></div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        let balance = 10000;
+        
+        // Connection handling
+        socket.on('connected', (data) => {
+            document.getElementById('connection-status').textContent = `CONNECTED - ${data.mode} MODE`;
+            document.getElementById('connection-status').style.background = '#059669';
+            console.log('Connected to server:', data);
+        });
+        
+        // Market data
+        socket.on('market_data', (data) => {
+            updateMarketData(data);
+        });
+        
+        // Trading signals
+        socket.on('trading_signal', (signal) => {
+            addTradingSignal(signal);
+        });
+        
+        // Order updates
+        socket.on('order_executed', (order) => {
+            showNotification(`Order filled: ${order.side} ${order.quantity} ${order.symbol} @ ${order.entry}`);
+            updatePositions();
+        });
+        
+        function updateMarketData(data) {
+            let pricesDiv = document.getElementById('market-prices');
+            let existingRow = document.getElementById(`price-${data.symbol}`);
+            
+            const row = `
+                <div class="price-row" id="price-${data.symbol}">
+                    <span><strong>${data.symbol}</strong></span>
+                    <span class="${data.change >= 0 ? 'price-up' : 'price-down'}">
+                        $${data.price} (${data.change >= 0 ? '+' : ''}${data.changePercent}%)
+                    </span>
+                    <span>Volume: ${Math.round(data.volume)}</span>
+                </div>
+            `;
+            
+            if (existingRow) {
+                existingRow.outerHTML = row;
+            } else {
+                pricesDiv.innerHTML += row;
+            }
+        }
+        
+        function addTradingSignal(signal) {
+            const signalsDiv = document.getElementById('signals');
+            const signalElement = `
+                <div class="signal ${signal.direction}">
+                    <strong>${signal.symbol}</strong> - ${signal.direction.toUpperCase()}
+                    <br>Entry: $${signal.entry} | SL: $${signal.stopLoss} | TP: $${signal.takeProfit}
+                    <br>Confidence: ${Math.round(signal.confidence * 100)}%
+                    <button onclick="executeSignal('${signal.symbol}', '${signal.direction}', ${signal.entry}, ${signal.stopLoss}, ${signal.takeProfit})">
+                        Execute
+                    </button>
+                </div>
+            `;
+            
+            signalsDiv.innerHTML = signalElement + signalsDiv.innerHTML;
+            
+            // Keep only last 5 signals
+            const signals = signalsDiv.getElementsByClassName('signal');
+            if (signals.length > 5) {
+                signals[signals.length - 1].remove();
+            }
+            
+            // Browser notification for high confidence signals
+            if (signal.confidence > 0.8) {
+                showNotification(`High confidence signal: ${signal.direction} ${signal.symbol}`);
+            }
+        }
+        
+        function executeSignal(symbol, direction, entry, sl, tp) {
+            socket.emit('place_order', {
+                symbol,
+                direction,
+                entry,
+                stopLoss: sl,
+                takeProfit: tp
+            });
+        }
+        
+        function placeManualTrade() {
+            const symbol = document.getElementById('trade-symbol').value;
+            const direction = document.getElementById('trade-direction').value;
+            const price = parseFloat(document.getElementById('trade-price').value);
+            const sl = parseFloat(document.getElementById('trade-sl').value);
+            const tp = parseFloat(document.getElementById('trade-tp').value);
+            
+            if (!price || !sl || !tp) {
+                alert('Please fill all fields');
+                return;
+            }
+            
+            socket.emit('manual_trade', {
+                symbol,
+                direction,
+                price,
+                stopLoss: sl,
+                takeProfit: tp
+            });
+        }
+        
+        function showNotification(message) {
+            // Browser notification
+            if (Notification.permission === 'granted') {
+                new Notification('BlueBull Bot', { body: message });
+            }
+            
+            // Console log
+            console.log('🔔', message);
+        }
+        
+        async function updatePositions() {
+            try {
+                const response = await fetch('/api/positions');
+                const positions = await response.json();
+                
+                const positionsDiv = document.getElementById('positions');
+                positionsDiv.innerHTML = positions.map(([symbol, pos]) => `
+                    <div class="price-row">
+                        <span><strong>${symbol}</strong> (${pos.side})</span>
+                        <span>Qty: ${pos.quantity}</span>
+                        <span>Entry: $${pos.entryPrice}</span>
+                        <span>Current: $${pos.currentPrice}</span>
+                        <span class="${pos.pnl >= 0 ? 'price-up' : 'price-down'}">
+                            P&L: $${pos.pnl.toFixed(2)}
+                        </span>
+                    </div>
+                `).join('') || '<div>No active positions</div>';
+                
+                document.getElementById('position-count').textContent = positions.length;
+            } catch (error) {
+                console.error('Error updating positions:', error);
+            }
+        }
+        
+        async function updateBalance() {
+            try {
+                const response = await fetch('/api/balance');
+                const data = await response.json();
+                
+                document.getElementById('balance').textContent = data.balance;
+                document.getElementById('equity').textContent = data.equity.toFixed(2);
+            } catch (error) {
+                console.error('Error updating balance:', error);
+            }
+        }
+        
+        // Request notification permission
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+        
+        // Periodic updates
+        setInterval(updatePositions, 2000);
+        setInterval(updateBalance, 3000);
+        
+        // Initial load
+        updatePositions();
+        updateBalance();
+    </script>
+</body>
+</html>

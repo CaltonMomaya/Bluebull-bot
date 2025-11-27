@@ -1,0 +1,31 @@
+{
+  "name": "bluebull-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Real-Time Orderflow Trading Bot",
+  "main": "backend/src/server.js",
+  "scripts": {
+    "dev": "node backend/src/server.js",
+    "start": "node backend/src/server.js",
+    "paper": "PAPER_TRADING=true node backend/src/server.js",
+    "live": "LIVE_TRADING=true node backend/src/server.js",
+    "backtest": "node backend/src/backtest/engine.js",
+    "test": "node backend/src/test/test.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "ws": "^8.13.0",
+    "node-fetch": "^3.3.1",
+    "ccxt": "^4.1.6",
+    "mongoose": "^7.5.0",
+    "redis": "^4.6.7",
+    "technicalindicators": "^3.1.0",
+    "node-cron": "^3.0.2",
+    "uuid": "^9.0.0",
+    "dotenv": "^16.3.1"
+  },
+  "keywords": ["trading", "bot", "crypto", "forex", "real-time"],
+  "author": "BlueBull Team",
+  "license": "MIT"
+}

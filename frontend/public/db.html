@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OANDA Orderflow Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>OANDA Orderflow Dashboard</h1>
+        <p id="account-mode">Mode: --</p>
+        <p>Current Price: <span id="current-price">--</span></p>
+    </header>
+
+    <section>
+        <h2>Trading Signals</h2>
+        <ul id="signals-list"></ul>
+    </section>
+
+    <section>
+        <h2>Executed Orders</h2>
+        <ul id="orders-list"></ul>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
